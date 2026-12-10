@@ -1,0 +1,28 @@
+{
+    "geode": "6.1.0",
+    "gd": {
+        "win": "2.2091",
+        "android": "2.2091",
+        "mac": "2.2091",
+        "ios": "2.2091"
+    },
+    "resources": {
+        "files": [
+            "assets/*"
+        ]
+    },
+    "links": {
+        "community": "https://discord.gg/GmRDUKRqE8",
+        "source": "https://github.com/thisisignitedoreo/uvbot"
+    },
+    "id": "aciddev.uvbot",
+    "name": "uvBot",
+    "version": "v0.2.1-beta",
+    "developer": "aciddev_",
+    "description": "A TAS tool for Geometry Dash",
+    "tags": [
+        "cheat",
+        "utility",
+        "gameplay"
+    ]
+}
