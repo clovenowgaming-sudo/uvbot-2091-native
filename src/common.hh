@@ -32,6 +32,14 @@ namespace uv {
         void draw(void);
     }
 
+#if defined(GEODE_IS_ANDROID) || defined(GEODE_IS_IOS)
+    // Native cocos2d/Geode-widget UI for mobile, used instead of the ImGui
+    // window above (ImGui touch forwarding wasn't reliable on Android).
+    namespace mobile_ui {
+        void toggle(void);
+    }
+#endif
+
     namespace bot {
         // Frame type (u64)
         typedef unsigned long long frame_t;

@@ -54,10 +54,6 @@ namespace uv::gui {
     bool show = false;
     bool debug = false;
     std::chrono::steady_clock::time_point toggle_time;
-#if defined(GEODE_IS_ANDROID) || defined(GEODE_IS_IOS)
-    ImVec2 main_window_pos;
-    ImVec2 main_window_size;
-#endif
     
     static int _last_key = 0;
     static int key = 0;
@@ -135,8 +131,7 @@ namespace uv::gui {
 
         void ccTouchEnded(cocos2d::CCTouch*, cocos2d::CCEvent*) {
             if (touching && !dragging) {
-                toggle_time = std::chrono::steady_clock::now();
-                show = !show;
+                uv::mobile_ui::toggle();
             }
             touching = false;
             dragging = false;
@@ -148,97 +143,6 @@ namespace uv::gui {
         }
     };
 
-    // The game's own CCMenu buttons default to touch priority -128, and
-    // whatever gd-imgui-cocos uses internally to feed ImGui doesn't appear to
-    // beat that on this GD version/device - taps "pass through" the ImGui
-    // window to whatever GD button sits behind it. This registers at a much
-    // higher priority than everything else, swallows touches landing inside
-    // the ImGui window's current rect (so the GD UI behind it can't steal
-    // them), and feeds them into ImGui's own IO directly.
-    class ImGuiTouchPriority : public cocos2d::CCLayer {
-    public:
-        bool owns_touch = false;
-
-        static ImGuiTouchPriority* create() {
-            auto ret = new ImGuiTouchPriority();
-            if (ret && ret->init()) {
-                ret->autorelease();
-                return ret;
-            }
-            delete ret;
-            return nullptr;
-        }
-
-        bool init() {
-            if (!cocos2d::CCLayer::init()) return false;
-            this->setTouchEnabled(true);
-            cocos2d::CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(this, -2000, true);
-            return true;
-        }
-
-        void onExit() {
-            cocos2d::CCDirector::sharedDirector()->getTouchDispatcher()->removeDelegate(this);
-            cocos2d::CCLayer::onExit();
-        }
-
-        // Touches arrive in cocos2d's "point" space (same space node positions
-        // use, like circle->getPosition() in MobileToggleButton above), but
-        // gd-imgui-cocos may size ImGui's io.DisplaySize in actual device
-        // pixels instead, which differ by the screen's content scale factor.
-        // Rather than guess that factor, derive it from the ratio between
-        // ImGui's own reported display size and cocos' point-space winSize.
-        static ImVec2 to_imgui_space(cocos2d::CCPoint const &p) {
-            ImGuiIO &io = ImGui::GetIO();
-            cocos2d::CCSize win = cocos2d::CCDirector::sharedDirector()->getWinSize();
-            float sx = win.width > 0.0f ? io.DisplaySize.x / win.width : 1.0f;
-            float sy = win.height > 0.0f ? io.DisplaySize.y / win.height : 1.0f;
-            return ImVec2(p.x * sx, io.DisplaySize.y - p.y * sy);
-        }
-
-        bool inside_window(ImVec2 const &p) const {
-            if (!show) return false;
-            return p.x >= main_window_pos.x && p.x <= main_window_pos.x + main_window_size.x &&
-                   p.y >= main_window_pos.y && p.y <= main_window_pos.y + main_window_size.y;
-        }
-
-        bool ccTouchBegan(cocos2d::CCTouch *touch, cocos2d::CCEvent*) {
-            ImVec2 pos = to_imgui_space(touch->getLocation());
-            bool inside = inside_window(pos);
-            geode::log::debug(
-                "uvBot touch: imgui_pos=({}, {}) window=({}, {}, {}, {}) show={} inside={}",
-                pos.x, pos.y, main_window_pos.x, main_window_pos.y,
-                main_window_size.x, main_window_size.y, show, inside
-            );
-            if (!inside) return false;
-
-            owns_touch = true;
-            ImGuiIO &io = ImGui::GetIO();
-            io.AddMousePosEvent(pos.x, pos.y);
-            io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-            return true;
-        }
-
-        void ccTouchMoved(cocos2d::CCTouch *touch, cocos2d::CCEvent*) {
-            if (!owns_touch) return;
-            ImVec2 pos = to_imgui_space(touch->getLocation());
-            ImGui::GetIO().AddMousePosEvent(pos.x, pos.y);
-        }
-
-        void ccTouchEnded(cocos2d::CCTouch *touch, cocos2d::CCEvent*) {
-            if (!owns_touch) return;
-            ImVec2 pos = to_imgui_space(touch->getLocation());
-            ImGuiIO &io = ImGui::GetIO();
-            io.AddMousePosEvent(pos.x, pos.y);
-            io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-            owns_touch = false;
-        }
-
-        void ccTouchCancelled(cocos2d::CCTouch*, cocos2d::CCEvent*) {
-            if (!owns_touch) return;
-            ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-            owns_touch = false;
-        }
-    };
 #endif
     
     static std::string macro_name, video_name, audio_name;
@@ -1066,15 +970,6 @@ namespace uv::gui {
         if (uv::bot::current_state == uv::bot::state::recording) ImGui::Begin("uvBot - Recording###uvBot", nullptr, flags);
         else if (uv::bot::current_state == uv::bot::state::playing) ImGui::Begin("uvBot - Playing###uvBot", nullptr, flags);
         else ImGui::Begin("uvBot###uvBot", nullptr, flags);
-
-#if defined(GEODE_IS_ANDROID) || defined(GEODE_IS_IOS)
-        // Remember the window's current screen rect so the touch-priority
-        // workaround below (ImGuiTouchPriority) knows what area to swallow
-        // touches over, since gd-imgui-cocos's own touch feed loses to the
-        // game's own CCMenu buttons (lower touch priority) sitting behind it.
-        main_window_pos = ImGui::GetWindowPos();
-        main_window_size = ImGui::GetWindowSize();
-#endif
 
         if (uv::installed_conflict_mods.empty()) draw_main_ui();
         else {
