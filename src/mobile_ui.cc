@@ -3,7 +3,6 @@
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/TextInput.hpp>
-#include <Geode/ui/Slider.hpp>
 #include <Geode/ui/ScrollLayer.hpp>
 
 #include "common.hh"
@@ -21,18 +20,20 @@ namespace uv::mobile_ui {
         bool default_value;
     };
 
-    // A single numeric hack slider, bound by its uv::hacks id string.
-    class HackSlider : public CCNode {
+    // A single numeric hack value, bound by its uv::hacks id string.
+    // Plain +/- stepper buttons instead of a slider widget, since the exact
+    // Geode slider header/API isn't something I could verify without a
+    // real build - this only needs CCMenuItemSpriteExtra, which is solid.
+    class HackStepper : public CCNode {
     public:
         std::string hack_id;
-        float min_value, max_value, default_value;
-        geode::Slider *slider = nullptr;
+        float min_value, max_value, step, value;
         CCLabelBMFont *label = nullptr;
         std::string label_fmt;
 
-        static HackSlider* create(std::string const &id, float def, float mn, float mx, std::string const &fmt) {
-            auto ret = new HackSlider();
-            if (ret && ret->init(id, def, mn, mx, fmt)) {
+        static HackStepper* create(std::string const &id, float def, float mn, float mx, float st, std::string const &fmt) {
+            auto ret = new HackStepper();
+            if (ret && ret->init(id, def, mn, mx, st, fmt)) {
                 ret->autorelease();
                 return ret;
             }
@@ -40,48 +41,62 @@ namespace uv::mobile_ui {
             return nullptr;
         }
 
-        bool init(std::string const &id, float def, float mn, float mx, std::string const &fmt) {
+        bool init(std::string const &id, float def, float mn, float mx, float st, std::string const &fmt) {
             if (!CCNode::init()) return false;
             hack_id = id;
-            default_value = def;
             min_value = mn;
             max_value = mx;
+            step = st;
             label_fmt = fmt;
+            value = uv::hacks::get<float>(id, def);
 
-            this->setContentSize({280.0f, 40.0f});
+            this->setContentSize({280.0f, 34.0f});
             this->setAnchorPoint({0.0f, 0.0f});
-
-            float current = uv::hacks::get<float>(id, def);
-            float frac = (current - mn) / (mx - mn);
 
             label = CCLabelBMFont::create("", "bigFont.fnt");
             label->setScale(0.4f);
             label->setAnchorPoint({0.0f, 0.5f});
-            label->setPosition({0.0f, 28.0f});
+            label->setPosition({40.0f, 17.0f});
             this->addChild(label);
-            updateLabel(current);
+            updateLabel();
 
-            slider = geode::Slider::create(this, menu_selector(HackSlider::onSlide));
-            slider->setAnchorPoint({0.0f, 0.5f});
-            slider->setPosition({0.0f, 8.0f});
-            slider->setScale(0.6f);
-            slider->setValue(frac);
-            this->addChild(slider);
+            auto menu = CCMenu::create();
+            menu->setPosition({0.0f, 0.0f});
+            this->addChild(menu);
+
+            auto minus_btn = CCMenuItemSpriteExtra::create(
+                ButtonSprite::create("-", "bigFont.fnt", "GJ_button_06.png", 0.9f),
+                this, menu_selector(HackStepper::onMinus)
+            );
+            minus_btn->setPosition({14.0f, 17.0f});
+            menu->addChild(minus_btn);
+
+            auto plus_btn = CCMenuItemSpriteExtra::create(
+                ButtonSprite::create("+", "bigFont.fnt", "GJ_button_01.png", 0.9f),
+                this, menu_selector(HackStepper::onPlus)
+            );
+            plus_btn->setPosition({266.0f, 17.0f});
+            menu->addChild(plus_btn);
 
             return true;
         }
 
-        void updateLabel(float value) {
+        void updateLabel() {
             char buf[128];
             snprintf(buf, sizeof(buf), label_fmt.c_str(), value);
             label->setString(buf);
         }
 
-        void onSlide(CCObject*) {
-            float frac = slider->getThumb()->getValue();
-            float value = min_value + frac * (max_value - min_value);
+        void onMinus(CCObject*) {
+            value = std::max(min_value, value - step);
             uv::hacks::set<float>(hack_id, value);
-            updateLabel(value);
+            updateLabel();
+        }
+
+        void onPlus(CCObject*) {
+            value = std::min(max_value, value + step);
+            uv::hacks::set<float>(hack_id, value);
+            updateLabel();
         }
     };
 
@@ -364,17 +379,17 @@ namespace uv::mobile_ui {
 
             addToggle(menu, "copy-hack", false, "Copy Hack", {x, y}); y -= row * 1.5f;
 
-            auto add_slider = [&](std::string const &id, float def, float mn, float mx, std::string const &fmt) {
-                auto s = HackSlider::create(id, def, mn, mx, fmt);
+            auto add_stepper = [&](std::string const &id, float def, float mn, float mx, float st, std::string const &fmt) {
+                auto s = HackStepper::create(id, def, mn, mx, st, fmt);
                 s->setPosition({x, y - 10.0f});
                 menu->addChild(s);
-                y -= 45.0f;
+                y -= 40.0f;
             };
 
-            add_slider("tps", 240.0f, 240.0f, 10000.0f, "TPS: %.2f");
-            add_slider("speedhack-multiplier", 1.0f, 0.0f, 3.0f, "Speedhack: %.2fx");
-            add_slider("hitboxes-thickness", 0.3f, 0.01f, 3.0f, "Hitboxes Thickness: %.2f");
-            add_slider("hitboxes-trajectory-length", 100.0f, 1.0f, 1000.0f, "Trajectory Length: %.0f frames");
+            add_stepper("tps", 240.0f, 240.0f, 10000.0f, 10.0f, "TPS: %.2f");
+            add_stepper("speedhack-multiplier", 1.0f, 0.0f, 3.0f, 0.1f, "Speedhack: %.2fx");
+            add_stepper("hitboxes-thickness", 0.3f, 0.01f, 3.0f, 0.05f, "Hitboxes Thickness: %.2f");
+            add_stepper("hitboxes-trajectory-length", 100.0f, 1.0f, 1000.0f, 10.0f, "Trajectory Length: %.0f frames");
 
             scroll->m_contentLayer->setContentSize({scroll->getContentSize().width, scroll->getContentSize().height - y + 20.0f});
         }

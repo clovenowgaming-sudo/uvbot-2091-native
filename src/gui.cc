@@ -1034,14 +1034,10 @@ class $modify(cocos2d::CCDirector) {
         CCDirector::drawScene();
 
         static uv::gui::MobileToggleButton *toggle_overlay = nullptr;
-        static uv::gui::ImGuiTouchPriority *touch_overlay = nullptr;
         static cocos2d::CCScene *attached_to = nullptr;
 
         cocos2d::CCScene *scene = this->getRunningScene();
         if (scene && scene != attached_to) {
-            touch_overlay = uv::gui::ImGuiTouchPriority::create();
-            if (touch_overlay) scene->addChild(touch_overlay, 1000001);
-
             toggle_overlay = uv::gui::MobileToggleButton::create();
             if (toggle_overlay) scene->addChild(toggle_overlay, 1000000);
 
